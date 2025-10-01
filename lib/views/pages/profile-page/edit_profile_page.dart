@@ -30,20 +30,20 @@ class _EditProfilePageState extends State<EditProfilePage> {
   }
 
   Future<void> _loadUserProfile() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
+    final user = FirebaseAuth.instance.currentUser;
+    final email = user?.email;
+    if (email == null) return;
 
     try {
       DocumentSnapshot doc =
-          await FirebaseFirestore.instance.collection('users').doc(uid).get();
+          await FirebaseFirestore.instance.collection('users').doc(email).get();
 
       if (doc.exists) {
         final data = doc.data() as Map<String, dynamic>;
         setState(() {
           _usernameController.text = data['username'] ?? '';
           _nameController.text = data['name'] ?? '';
-          _emailController.text =
-              FirebaseAuth.instance.currentUser?.email ?? '';
+          _emailController.text = email;
           _photoUrl = data['photoUrl'];
           _loading = false;
         });
@@ -79,36 +79,59 @@ class _EditProfilePageState extends State<EditProfilePage> {
   Future<void> _saveProfile() async {
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() {
-      _saving = true;
-    });
+    setState(() => _saving = true);
 
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
-
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    final currentEmail = user.email ?? '';
     String? imageUrl = _photoUrl;
 
     try {
       // Upload new profile picture if selected
       if (_newImageFile != null) {
         final ref =
-            FirebaseStorage.instance.ref().child('profilePictures/$uid.jpg');
+            FirebaseStorage.instance.ref().child('profilePictures/$currentEmail.jpg');
         await ref.putFile(_newImageFile!);
         imageUrl = await ref.getDownloadURL();
       }
 
-      // Update Firestore
-      await FirebaseFirestore.instance.collection('users').doc(uid).update({
-        'username': _usernameController.text.trim(),
-        'name': _nameController.text.trim(),
-        'photoUrl': imageUrl,
-      });
+      // If email changed → handle carefully
+      final newEmail = _emailController.text.trim();
+      if (newEmail != currentEmail) {
+        try {
+          await user.updateEmail(newEmail);
 
-      // Update email in Firebase Auth
-      if (_emailController.text.trim() !=
-          FirebaseAuth.instance.currentUser!.email) {
-        await FirebaseAuth.instance.currentUser!
-            .updateEmail(_emailController.text.trim());
+          // Move Firestore doc to new email ID
+          final oldDoc = FirebaseFirestore.instance.collection('users').doc(currentEmail);
+          final newDoc = FirebaseFirestore.instance.collection('users').doc(newEmail);
+
+          final snapshot = await oldDoc.get();
+          if (snapshot.exists) {
+            await newDoc.set({
+              ...snapshot.data() as Map<String, dynamic>,
+              'username': _usernameController.text.trim(),
+              'name': _nameController.text.trim(),
+              'photoUrl': imageUrl,
+            });
+            await oldDoc.delete();
+          }
+        } catch (e) {
+          debugPrint("Error updating email: $e");
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                  content: Text("Please re-login to update your email.")),
+            );
+          }
+          return;
+        }
+      } else {
+        // Just update existing Firestore doc
+        await FirebaseFirestore.instance.collection('users').doc(currentEmail).update({
+          'username': _usernameController.text.trim(),
+          'name': _nameController.text.trim(),
+          'photoUrl': imageUrl,
+        });
       }
 
       if (mounted) {
@@ -126,11 +149,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
         );
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _saving = false;
-        });
-      }
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -145,6 +164,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFFF3F4F6),
       appBar: AppBar(title: const Text("Edit Profile")),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -163,11 +183,14 @@ class _EditProfilePageState extends State<EditProfilePage> {
                               ? FileImage(_newImageFile!)
                               : (_photoUrl != null
                                   ? NetworkImage(_photoUrl!)
-                                  : null) as ImageProvider?,
+                                  : null),
                           backgroundColor: Colors.grey[300],
                           child: (_photoUrl == null && _newImageFile == null)
-                              ? const Icon(Icons.person,
-                                  size: 50, color: Colors.white)
+                              ? const Icon(
+                                  Icons.person,
+                                  size: 50,
+                                  color: Colors.white,
+                                )
                               : null,
                         ),
                       ),

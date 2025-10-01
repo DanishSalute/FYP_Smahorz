@@ -1,15 +1,16 @@
-// Libraries
+import 'dart:ui';
+import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_advanced_drawer/flutter_advanced_drawer.dart';
-
-// Paths
-import 'package:smart_horizon_home/services/weather_services.dart';
 import 'package:smart_horizon_home/ui/view_devices.dart';
+
+
+import 'package:smart_horizon_home/services/weather_services.dart';
+import 'package:smart_horizon_home/views/pages/notification-page/notification_page.dart';
 import 'package:smart_horizon_home/views/pages/smart-devices/clothe_hanger.dart';
-import 'package:smart_horizon_home/views/pages/smart-devices/parcel_inside.dart';
 import 'package:smart_horizon_home/views/pages/smart-devices/parcel_outside.dart';
+import 'package:smart_horizon_home/views/pages/smart-devices/parcel_inside.dart';
 import 'package:smart_horizon_home/views/pages/profile-page/profile_page.dart';
 import 'package:smart_horizon_home/views/pages/settings-page/settings_page.dart';
 import 'package:smart_horizon_home/views/pages/login/login_page.dart';
@@ -22,32 +23,22 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  // Access weather service class
   final WeatherService weatherAPI = WeatherService();
+  bool _isLoadingWeather = true;
+  String _cityName = "City";
+  int _temp = 0;
+  String _stateName = "State";
 
-  // Padding's variables
-  final double horizontalPadding = 40.0;
-  final double verticalPadding = 20.0;
-
-  // List of Smart Devices [Name, Part, Icon, Status]
   final List<List<dynamic>> smartDevices = [
     ["Parcel Box", "Outside", "lib/icons/door-open.png", true],
     ["Parcel Box", "Inside", "lib/icons/door-open.png", true],
     ["Cloth Hanger", "", "lib/icons/drying-rack.png", true],
   ];
-
-  // List of smartdevices pages
   final List<Widget> devicePages = const [
-    ParcelBack(),
     ParcelFront(),
+    ParcelBack(),
     ClotheHanger(),
   ];
-
-  // Fetch weather data
-  bool _isLoadingWeather = true;
-  String _cityName = "City";
-  int _temp = 0;
-  String _stateName = "State";
 
   @override
   void initState() {
@@ -57,10 +48,10 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _loadWeather() async {
     try {
-      await weatherAPI.fetchCity();
-      await weatherAPI.fetchState();
+      await weatherAPI.fetchData();
       await weatherAPI.callApi();
 
+      if (!mounted) return;
       setState(() {
         _stateName = weatherAPI.stateName ?? "Unknown";
         _cityName = weatherAPI.cityName ?? "Unknown";
@@ -73,17 +64,14 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  // Smart Device Switch
   void powerSwitchChanged(bool value, int index) {
     setState(() {
       smartDevices[index][3] = value;
     });
   }
 
-  // Sign out
   Future<void> _signout() async {
     await FirebaseAuth.instance.signOut();
-
     if (!mounted) return;
     Navigator.pushReplacement(
       context,
@@ -94,299 +82,412 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final userEmail = FirebaseAuth.instance.currentUser?.email;
-
-    // Drawer Controller Variable
     final drawerController = AdvancedDrawerController();
 
-    return AdvancedDrawer(
-      // Drawer appearance and settings
-      controller: drawerController,
-      openScale: 0.7,
-      openRatio: 0.65,
-      animationCurve: Curves.easeInOutSine,
-      animateChildDecoration: true,
-      childDecoration: BoxDecoration(borderRadius: BorderRadius.circular(20)),
+    final screenWidth = MediaQuery.of(context).size.width;
+    final screenHeight = MediaQuery.of(context).size.height;
 
-      // Drawer
-      drawer: SafeArea(
-        child: ListTileTheme(
-          textColor: Colors.black,
-          iconColor: Colors.black,
-          child: Column(
-            mainAxisSize: MainAxisSize.max,
-            children: [
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    ListTile(
-                      onTap: () {
-                        drawerController.hideDrawer();
-                      },
-                      leading: const Icon(Icons.home),
-                      title: const Text('Home'),
-                    ),
-                    ListTile(
-                      onTap: () {
-                        drawerController.hideDrawer();
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => ProfilePage(),
-                          ),
-                        );
-                      },
-                      leading: const Icon(Icons.account_circle_rounded),
-                      title: const Text('Profile'),
-                    ),
-                    ListTile(
-                      onTap: () {
-                        drawerController.hideDrawer();
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => SettingsPage(),
-                          ),
-                        );
-                      },
-                      leading: const Icon(Icons.settings),
-                      title: const Text('Settings'),
-                    ),
-                  ],
-                ),
-              ),
-              Center(
-                child: TextButton.icon(
-                  style: ButtonStyle(
-                    animationDuration: Duration(milliseconds: 250),
-                    enableFeedback: true,
-                  ),
-                  onPressed: () {
-                    _signout();
-                  },
-                  icon: Icon(
-                    Icons.logout_rounded,
-                    color: Colors.red[700],
-                    size: 28,
-                  ),
-                  label: Text(
-                    "Logout",
-                    style: TextStyle(color: Colors.red[700], fontSize: 18),
-                  ),
-                ),
-              ),
+    final horizontalPadding = screenWidth * 0.05;
+    final verticalPadding = screenHeight * 0.02;
+    final iconSize = screenWidth * 0.08;
+    final titleFontSize = screenWidth * 0.08;
+    final subtitleFontSize = screenWidth * 0.05;
 
-              // Footer
-              DefaultTextStyle(
-                style: const TextStyle(fontSize: 14, color: Colors.black),
-                child: Container(
-                  margin: const EdgeInsets.symmetric(vertical: 16.0),
-                  child: const Text('Smart Horizon Home'),
-                ),
+    return PopScope(
+      canPop: false,
+      child: AdvancedDrawer(
+        controller: drawerController,
+        openScale: 0.7,
+        openRatio: 0.65,
+        animationCurve: Curves.easeInOutSine,
+        animateChildDecoration: true,
+        childDecoration: BoxDecoration(borderRadius: BorderRadius.circular(20)),
+        backdropColor: const Color.fromARGB(255, 22, 22, 22),
+        drawer: Container(
+          color: const Color.fromARGB(255, 36, 36, 36),
+          child: SafeArea(
+            child: ListTileTheme(
+              textColor: Colors.white,
+              iconColor: Colors.white,
+              child: Column(
+                mainAxisSize: MainAxisSize.max,
+                children: [
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        ListTile(
+                          onTap: () => drawerController.hideDrawer(),
+                          leading: const Icon(Icons.home),
+                          title: const Text('Home'),
+                        ),
+                        ListTile(
+                          onTap: () {
+                            drawerController.hideDrawer();
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => ProfilePage(),
+                              ),
+                            );
+                          },
+                          leading: const Icon(Icons.account_circle_rounded),
+                          title: const Text('Profile'),
+                        ),
+                        ListTile(
+                          onTap: () {
+                            drawerController.hideDrawer();
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => SettingsPage(),
+                              ),
+                            );
+                          },
+                          leading: const Icon(Icons.settings),
+                          title: const Text('Settings'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Center(
+                    child: TextButton.icon(
+                      onPressed: _signout,
+                      icon: Icon(
+                        Icons.logout_rounded,
+                        color: Colors.red[700],
+                        size: iconSize,
+                      ),
+                      label: Text(
+                        "Logout",
+                        style: TextStyle(
+                          color: Colors.red[700],
+                          fontSize: subtitleFontSize,
+                        ),
+                      ),
+                    ),
+                  ),
+                  DefaultTextStyle(
+                    style: TextStyle(
+                      fontSize: screenWidth * 0.03,
+                      color: Colors.white,
+                    ),
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(vertical: 16.0),
+                      child: const Text('Smart Horizon Home'),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
-      ),
-
-      // Homepage screen
-      child: Scaffold(
-        body: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Top bar
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: 30,
-                  vertical: verticalPadding,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.start,
-                  children: [
-                    Builder(
-                      builder: (context) => IconButton(
-                        icon: const Icon(
-                          Icons.menu,
-                          size: 35,
-                          color: Colors.black,
+        child: Scaffold(
+          body: Container(
+            width: double.infinity,
+            height: double.infinity,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xFF0063A1),
+                  Color(0xFF0982BA),
+                  Color(0xFF04111C),
+                ],
+                stops: [0.21, 0.41, 1.0],
+              ),
+            ),
+            child: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Top bar
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: horizontalPadding,
+                      vertical: verticalPadding,
+                    ),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          icon: Icon(
+                            Icons.menu,
+                            size: iconSize,
+                            color: Colors.white,
+                          ),
+                          onPressed: () => drawerController.toggleDrawer(),
                         ),
-                        onPressed: () {
-                          drawerController.toggleDrawer();
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 20),
-
-              // Welcome bar
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      "Welcome Home",
-                      style: TextStyle(
-                        fontSize: 30,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-
-                    // Check Current User
-                    if (userEmail != null)
-                      StreamBuilder<DocumentSnapshot>(
-                        stream: FirebaseFirestore.instance
-                            .collection("users")
-                            .doc(userEmail)
-                            .snapshots(),
-                        builder: (context, snapshot) {
-                          if (snapshot.connectionState ==
-                              ConnectionState.waiting) {
-                            return const Text(
-                              "...",
-                              style: TextStyle(fontSize: 30),
-                            );
-                          }
-                          if (!snapshot.hasData || !snapshot.data!.exists) {
-                            return const Text(
-                              "No username",
-                              style: TextStyle(fontSize: 30),
-                            );
-                          }
-
-                          final data =
-                              snapshot.data!.data() as Map<String, dynamic>?;
-
-                          return Text(
-                            data?['username'] ?? "",
-                            style: const TextStyle(fontSize: 30),
-                          );
-                        },
-                      )
-                    else
-                      const Text(
-                        "Not logged in",
-                        style: TextStyle(fontSize: 30),
-                      ),
-                  ],
-                ),
-              ),
-
-              // Divider
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 40.0),
-                child: Divider(thickness: 4),
-              ),
-
-              // Weather UI
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: horizontalPadding,
-                  vertical: 15,
-                ),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 15,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.grey[200],
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: _isLoadingWeather
-                      ? const Center(child: CircularProgressIndicator())
-                      : Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            // Weather Icon (placeholder for now)
-                            Icon(Icons.cloud, size: 60),
-
-                            // Temperature
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  "Weather",
-                                  style: TextStyle(fontSize: 20),
-                                ),
-
-                                // Display temperature
-                                Text(
-                                  "$_temp°C",
-                                  style: const TextStyle(
-                                    fontSize: 30,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-
-                            // Location
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 120),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  // Display City
-                                  Text(
-                                    _cityName,
-                                    style: const TextStyle(fontSize: 20),
-                                  ),
-                                  // State | District
-                                  Text(
-                                    _stateName,
-                                    style: TextStyle(
-                                      fontSize: 30,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
+                        const Spacer(),
+                        IconButton(
+                          icon: Icon(
+                            Icons.notifications,
+                            size: iconSize,
+                            color: Colors.white,
+                          ),
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => NotificationPage(),
                               ),
-                            ),
-                          ],
+                            );
+                          },
                         ),
-                ),
-              ),
-
-              // Smart devices grid
-              Expanded(
-                child: GridView.builder(
-                  physics: const NeverScrollableScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(horizontal: 25),
-                  itemCount: smartDevices.length,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    childAspectRatio: 0.8,
+                        IconButton(
+                          icon: Icon(
+                            Icons.add_circle,
+                            size: iconSize,
+                            color: Colors.white,
+                          ),
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => NotificationPage(),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
                   ),
-                  itemBuilder: (context, index) {
-                    return GestureDetector(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => devicePages[index],
+
+                  // Welcome text
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Welcome Home",
+                          style: TextStyle(
+                            fontSize: titleFontSize,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                            shadows: const [
+                              Shadow(
+                                blurRadius: 4,
+                                color: Colors.black54,
+                                offset: Offset(1, 2),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (userEmail != null)
+                          StreamBuilder<DocumentSnapshot>(
+                            stream: FirebaseFirestore.instance
+                                .collection("users")
+                                .doc(userEmail)
+                                .snapshots(),
+                            builder: (context, snapshot) {
+                              if (snapshot.connectionState ==
+                                  ConnectionState.waiting) {
+                                return Text(
+                                  "...",
+                                  style: TextStyle(
+                                    fontSize: subtitleFontSize,
+                                    color: Colors.white70,
+                                  ),
+                                );
+                              }
+                              if (!snapshot.hasData || !snapshot.data!.exists) {
+                                return Text(
+                                  "No username",
+                                  style: TextStyle(
+                                    fontSize: subtitleFontSize,
+                                    color: Colors.white70,
+                                  ),
+                                );
+                              }
+                              final data =
+                                  snapshot.data!.data() as Map<String, dynamic>?;
+                              return Text(
+                                data?['username'] ?? "",
+                                style: TextStyle(
+                                  fontSize: subtitleFontSize,
+                                  color: Colors.white,
+                                  shadows: const [
+                                    Shadow(
+                                      blurRadius: 2,
+                                      color: Colors.black54,
+                                      offset: Offset(0.5, 1),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          )
+                        else
+                          Text(
+                            "Not logged in",
+                            style: TextStyle(
+                              fontSize: subtitleFontSize,
+                              color: Colors.white70,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: horizontalPadding,
+                      vertical: 8,
+                    ),
+                    child: Divider(thickness: 3, color: Colors.white38),
+                  ),
+
+                  // Weather container
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: verticalPadding),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(screenWidth * 0.05),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: const Color.fromRGBO(255, 255, 255, 0.2),
+                            borderRadius: BorderRadius.circular(screenWidth * 0.05),
+                            border: Border.all(
+                              color: const Color.fromRGBO(255, 255, 255, 0.2),
+                              width: 1,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color.fromRGBO(255, 255, 255, 0.25),
+                                blurRadius: 12,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: screenWidth * 0.05,
+                            vertical: screenHeight * 0.02,
+                          ),
+                          child: _isLoadingWeather
+                              ? const Center(
+                                  child: CircularProgressIndicator(
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Icon(
+                                      Icons.cloud,
+                                      size: screenWidth * 0.15,
+                                      color: Colors.white,
+                                    ),
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          "Weather",
+                                          style: TextStyle(
+                                            fontSize: subtitleFontSize,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                        Text(
+                                          "$_temp°C",
+                                          style: TextStyle(
+                                            fontSize: subtitleFontSize * 1.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.white,
+                                            shadows: const [
+                                              Shadow(
+                                                blurRadius: 4,
+                                                color: Colors.black45,
+                                                offset: Offset(1, 2),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth: screenWidth * 0.3,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            _cityName,
+                                            style: TextStyle(
+                                              fontSize: subtitleFontSize,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                          Text(
+                                            _stateName,
+                                            style: TextStyle(
+                                              fontSize: subtitleFontSize * 1.5,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.white,
+                                              shadows: const [
+                                                Shadow(
+                                                  blurRadius: 4,
+                                                  color: Colors.black54,
+                                                  offset: Offset(1, 2),
+                                                ),
+                                              ],
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  // Devices grid
+                  Expanded(
+                    child: GridView.builder(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: horizontalPadding,
+                      ),
+                      itemCount: smartDevices.length,
+                      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: screenWidth * 0.5,
+                        childAspectRatio: 0.8,
+                        mainAxisSpacing: screenHeight * 0.02,
+                        crossAxisSpacing: screenWidth * 0.03,
+                      ),
+                      itemBuilder: (context, index) {
+                        return GestureDetector(
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => devicePages[index],
+                              ),
+                            );
+                          },
+                          child: ViewDevices(
+                            deviceType: smartDevices[index][0],
+                            devicePart: smartDevices[index][1],
+                            iconPath: smartDevices[index][2],
+                            status: smartDevices[index][3],
+                            onChanged: (value) =>
+                                powerSwitchChanged(value, index),
                           ),
                         );
                       },
-                      child: ViewDevices(
-                        deviceType: smartDevices[index][0],
-                        devicePart: smartDevices[index][1],
-                        iconPath: smartDevices[index][2],
-                        status: smartDevices[index][3],
-                        onChanged: (value) => powerSwitchChanged(value, index),
-                      ),
-                    );
-                  },
-                ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

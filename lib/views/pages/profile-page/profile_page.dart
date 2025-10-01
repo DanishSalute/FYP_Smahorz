@@ -26,12 +26,12 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _loadUserProfile() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
+    String? email = FirebaseAuth.instance.currentUser?.email;
+    if (email == null) return;
 
     try {
       DocumentSnapshot doc =
-          await FirebaseFirestore.instance.collection('users').doc(uid).get();
+          await FirebaseFirestore.instance.collection('users').doc(email).get();
 
       if (doc.exists) {
         final data = doc.data() as Map<String, dynamic>;
@@ -41,18 +41,21 @@ class _ProfilePageState extends State<ProfilePage> {
           _loading = false;
         });
       } else {
+        // If no user document, create a new one
+        await FirebaseFirestore.instance.collection('users').doc(email).set({
+          "email": email,
+          "name": "",
+          "photoUrl": null,
+        });
         setState(() {
+          _photoUrl = null;
+          _name = "No Name";
           _loading = false;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("User document not found!")),
-        );
       }
     } catch (e) {
-      setState(() {
-        _loading = false;
-      });
       debugPrint("Error loading profile: $e");
+      setState(() => _loading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("Error loading profile: $e")),
       );
@@ -64,16 +67,17 @@ class _ProfilePageState extends State<ProfilePage> {
     final pickedFile = await picker.pickImage(source: ImageSource.gallery);
     if (pickedFile == null) return;
 
-    final file = File(pickedFile.path);
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
+    File file = File(pickedFile.path);
+    String? email = FirebaseAuth.instance.currentUser?.email;
+    if (email == null) return;
 
     try {
-      final ref = FirebaseStorage.instance.ref().child('profilePictures/$uid.jpg');
+      final ref =
+          FirebaseStorage.instance.ref().child('profilePictures/$email.jpg');
       await ref.putFile(file);
-      final downloadUrl = await ref.getDownloadURL();
+      String downloadUrl = await ref.getDownloadURL();
 
-      await FirebaseFirestore.instance.collection('users').doc(uid).update({
+      await FirebaseFirestore.instance.collection('users').doc(email).update({
         'photoUrl': downloadUrl,
       });
 
@@ -94,7 +98,6 @@ class _ProfilePageState extends State<ProfilePage> {
       MaterialPageRoute(builder: (context) => const EditProfilePage()),
     );
 
-    // If user saved changes, update the profile page immediately
     if (result != null && result is Map<String, dynamic>) {
       setState(() {
         _photoUrl = result['photoUrl'] ?? _photoUrl;
@@ -149,8 +152,11 @@ class _ProfilePageState extends State<ProfilePage> {
                                   : null,
                               backgroundColor: Colors.grey[300],
                               child: _photoUrl == null
-                                  ? const Icon(Icons.person,
-                                      size: 40, color: Colors.white)
+                                  ? const Icon(
+                                      Icons.person,
+                                      size: 40,
+                                      color: Colors.white,
+                                    )
                                   : null,
                             ),
                           ),
@@ -179,7 +185,9 @@ class _ProfilePageState extends State<ProfilePage> {
                                       borderRadius: BorderRadius.circular(10),
                                     ),
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 16, vertical: 10),
+                                      horizontal: 16,
+                                      vertical: 10,
+                                    ),
                                     elevation: 3,
                                   ),
                                   child: const Text(
@@ -189,7 +197,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                       fontWeight: FontWeight.w500,
                                     ),
                                   ),
-                                )
+                                ),
                               ],
                             ),
                           ),
@@ -231,12 +239,21 @@ class _ProfilePageState extends State<ProfilePage> {
                       child: Column(
                         children: const [
                           ActivityItem(
-                              time: "7:45pm", action: "Turn on room lights"),
-                          ActivityItem(time: "8:30pm", action: "Open parcel box"),
+                            time: "7:45pm",
+                            action: "Turn on room lights",
+                          ),
                           ActivityItem(
-                              time: "8:45pm", action: "Retract clothe hanger"),
+                            time: "8:30pm",
+                            action: "Open parcel box",
+                          ),
                           ActivityItem(
-                              time: "9:00pm", action: "Turn off room lights"),
+                            time: "8:45pm",
+                            action: "Retract clothe hanger",
+                          ),
+                          ActivityItem(
+                            time: "9:00pm",
+                            action: "Turn off room lights",
+                          ),
                         ],
                       ),
                     ),
@@ -274,10 +291,7 @@ class ActivityItem extends StatelessWidget {
           Expanded(
             child: Text(
               action,
-              style: const TextStyle(
-                color: Colors.black87,
-                fontSize: 16,
-              ),
+              style: const TextStyle(color: Colors.black87, fontSize: 16),
             ),
           ),
         ],
