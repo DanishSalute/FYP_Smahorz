@@ -1,4 +1,3 @@
-
 import 'dart:io';
 import 'edit_profile_page.dart';
 
@@ -27,39 +26,53 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _loadUserProfile() async {
-    String uid = FirebaseAuth.instance.currentUser!.uid;
-    DocumentSnapshot doc =
-        await FirebaseFirestore.instance.collection('users').doc(uid).get();
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
 
-    if (doc.exists) {
-      final data = doc.data() as Map<String, dynamic>;
+    try {
+      DocumentSnapshot doc =
+          await FirebaseFirestore.instance.collection('users').doc(uid).get();
+
+      if (doc.exists) {
+        final data = doc.data() as Map<String, dynamic>;
+        setState(() {
+          _photoUrl = data['photoUrl'];
+          _name = data['name'] ?? "No Name";
+          _loading = false;
+        });
+      } else {
+        setState(() {
+          _loading = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("User document not found!")),
+        );
+      }
+    } catch (e) {
       setState(() {
-        _photoUrl = data['photoUrl'];
-        _name = data['name'] ?? "No Name";
         _loading = false;
       });
+      debugPrint("Error loading profile: $e");
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Error loading profile: $e")),
+      );
     }
   }
 
   Future<void> _pickAndUploadImage() async {
     final picker = ImagePicker();
     final pickedFile = await picker.pickImage(source: ImageSource.gallery);
-
     if (pickedFile == null) return;
 
-    File file = File(pickedFile.path);
-    String uid = FirebaseAuth.instance.currentUser!.uid;
+    final file = File(pickedFile.path);
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
 
     try {
-      // Upload to Firebase Storage
-      final ref =
-          FirebaseStorage.instance.ref().child('profilePictures/$uid.jpg');
+      final ref = FirebaseStorage.instance.ref().child('profilePictures/$uid.jpg');
       await ref.putFile(file);
+      final downloadUrl = await ref.getDownloadURL();
 
-      // Get download URL
-      String downloadUrl = await ref.getDownloadURL();
-
-      // Save to Firestore
       await FirebaseFirestore.instance.collection('users').doc(uid).update({
         'photoUrl': downloadUrl,
       });
@@ -69,6 +82,24 @@ class _ProfilePageState extends State<ProfilePage> {
       });
     } catch (e) {
       debugPrint("Error uploading image: $e");
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Error uploading image: $e")),
+      );
+    }
+  }
+
+  Future<void> _navigateToEditProfile() async {
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const EditProfilePage()),
+    );
+
+    // If user saved changes, update the profile page immediately
+    if (result != null && result is Map<String, dynamic>) {
+      setState(() {
+        _photoUrl = result['photoUrl'] ?? _photoUrl;
+        _name = result['name'] ?? _name;
+      });
     }
   }
 
@@ -140,30 +171,25 @@ class _ProfilePageState extends State<ProfilePage> {
                                 ),
                                 const SizedBox(height: 8),
                                 ElevatedButton(
-  onPressed: () {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => const EditProfilePage()),
-    );
-  },
-  style: ElevatedButton.styleFrom(
-    backgroundColor: Colors.blue[500],
-    foregroundColor: Colors.white,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(10),
-    ),
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-    elevation: 3,
-  ),
-  child: const Text(
-    "EDIT",
-    style: TextStyle(
-      fontSize: 14,
-      fontWeight: FontWeight.w500,
-    ),
-  ),
-)
-
+                                  onPressed: _navigateToEditProfile,
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.blue[500],
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 16, vertical: 10),
+                                    elevation: 3,
+                                  ),
+                                  child: const Text(
+                                    "EDIT",
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                )
                               ],
                             ),
                           ),

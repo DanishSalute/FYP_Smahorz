@@ -30,20 +30,39 @@ class _EditProfilePageState extends State<EditProfilePage> {
   }
 
   Future<void> _loadUserProfile() async {
-    String uid = FirebaseAuth.instance.currentUser!.uid;
-    DocumentSnapshot doc =
-        await FirebaseFirestore.instance.collection('users').doc(uid).get();
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
 
-    if (doc.exists) {
-      final data = doc.data() as Map<String, dynamic>;
-      _usernameController.text = data['username'] ?? '';
-      _nameController.text = data['name'] ?? '';
-      _emailController.text =
-          FirebaseAuth.instance.currentUser?.email ?? "No email";
+    try {
+      DocumentSnapshot doc =
+          await FirebaseFirestore.instance.collection('users').doc(uid).get();
+
+      if (doc.exists) {
+        final data = doc.data() as Map<String, dynamic>;
+        setState(() {
+          _usernameController.text = data['username'] ?? '';
+          _nameController.text = data['name'] ?? '';
+          _emailController.text =
+              FirebaseAuth.instance.currentUser?.email ?? '';
+          _photoUrl = data['photoUrl'];
+          _loading = false;
+        });
+      } else {
+        setState(() {
+          _loading = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("User document not found!")),
+        );
+      }
+    } catch (e) {
       setState(() {
-        _photoUrl = data['photoUrl'];
         _loading = false;
       });
+      debugPrint("Error loading profile: $e");
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Error loading profile: $e")),
+      );
     }
   }
 
@@ -64,7 +83,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
       _saving = true;
     });
 
-    String uid = FirebaseAuth.instance.currentUser!.uid;
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+
     String? imageUrl = _photoUrl;
 
     try {
@@ -91,13 +112,17 @@ class _EditProfilePageState extends State<EditProfilePage> {
       }
 
       if (mounted) {
-        Navigator.pop(context);
+        Navigator.pop(context, {
+          'username': _usernameController.text.trim(),
+          'name': _nameController.text.trim(),
+          'photoUrl': imageUrl,
+        });
       }
     } catch (e) {
       debugPrint("Error saving profile: $e");
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Error: $e")),
+          SnackBar(content: Text("Error saving profile: $e")),
         );
       }
     } finally {
@@ -110,11 +135,17 @@ class _EditProfilePageState extends State<EditProfilePage> {
   }
 
   @override
+  void dispose() {
+    _usernameController.dispose();
+    _nameController.dispose();
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text("Edit Profile"),
-      ),
+      appBar: AppBar(title: const Text("Edit Profile")),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : Padding(
@@ -123,7 +154,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 key: _formKey,
                 child: ListView(
                   children: [
-                    // Profile Picture
                     Center(
                       child: GestureDetector(
                         onTap: _pickImage,
@@ -143,57 +173,43 @@ class _EditProfilePageState extends State<EditProfilePage> {
                       ),
                     ),
                     const SizedBox(height: 20),
-
-                    // Username
                     TextFormField(
                       controller: _usernameController,
                       decoration: const InputDecoration(
                         labelText: "Username",
                         border: OutlineInputBorder(),
                       ),
-                      validator: (value) =>
-                          value == null || value.isEmpty ? "Required" : null,
+                      validator: (v) =>
+                          v == null || v.trim().isEmpty ? 'Required' : null,
                     ),
                     const SizedBox(height: 16),
-
-                    // Name
                     TextFormField(
                       controller: _nameController,
                       decoration: const InputDecoration(
                         labelText: "Name",
                         border: OutlineInputBorder(),
                       ),
-                      validator: (value) =>
-                          value == null || value.isEmpty ? "Required" : null,
+                      validator: (v) =>
+                          v == null || v.trim().isEmpty ? 'Required' : null,
                     ),
                     const SizedBox(height: 16),
-
-                    // Email
                     TextFormField(
                       controller: _emailController,
                       decoration: const InputDecoration(
                         labelText: "Email",
                         border: OutlineInputBorder(),
                       ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return "Required";
-                        }
-                        if (!value.contains('@')) {
-                          return "Enter valid email";
-                        }
+                      validator: (v) {
+                        if (v == null || v.trim().isEmpty) return "Required";
+                        if (!v.contains('@')) return "Enter valid email";
                         return null;
                       },
                     ),
                     const SizedBox(height: 30),
-
-                    // Save Button
                     ElevatedButton(
                       onPressed: _saving ? null : _saveProfile,
                       child: _saving
-                          ? const CircularProgressIndicator(
-                              color: Colors.white,
-                            )
+                          ? const CircularProgressIndicator(color: Colors.white)
                           : const Text("Save Changes"),
                     ),
                   ],
