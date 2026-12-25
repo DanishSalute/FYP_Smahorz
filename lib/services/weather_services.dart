@@ -36,7 +36,7 @@ class WeatherService {
     }
 
     final url =
-        "https://api.openweathermap.org/data/2.5/weather?q=$cityName,my&units=metric&appid=b9cbaf8d1d6ed70083c41adcc8a0da72";
+        "https://api.openweathermap.org/data/2.5/weather?q=$cityName,my&units=metric&appid=YOUR_OPENWEATHER_API_KEY";
 
     final uri = Uri.parse(url);
     final response = await http.get(uri);

@@ -2,12 +2,12 @@
 #include <FirebaseESP32.h>
 
 // WiFi settings
-char ssid[] = "Huawei-B5076";
-char pass[] = "Saitama123";
+char ssid[] = "YOUR_WIFI_NAME";
+char pass[] = "YOUR_WIFI_PASSWORD";
 
 // Firebase settings
 #define FIREBASE_HOST "smahorz-fyp-default-rtdb.asia-southeast1.firebasedatabase.app"
-#define FIREBASE_AUTH "JZlAMaa3q6qfszbvlTUxdH2AUola52ZPhkoF3Efi"
+#define FIREBASE_AUTH "YOUR_FIREBASE_DATABASE_SECRET"
 
 // Pin Definitions
 #define RELAY1_PIN 16  // Inside door solenoid
